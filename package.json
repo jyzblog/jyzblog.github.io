@@ -11,7 +11,7 @@
     "test": "node --test",
     "verify-build": "echo \"Verifying build output...\" && echo \"\\nMain HTML files:\" && ls -la out/*.html 2>/dev/null && echo \"\\nStatic assets (total size):\" && du -sh out/_next/static/ && echo \"\\nStatic assets breakdown:\" && du -sh out/_next/static/* && echo \"\\nTotal static files:\" && find out/_next/static -type f | wc -l && echo \"\\nBuild verification complete - all assets present!\"",
     "predeploy": "npm run clean && npm run build && npm run verify-build",
-    "deploy": "echo \"\" > out/.nojekyll && echo \"joeyzhou.com\" > out/CNAME && npx gh-pages -d out --dotfiles",
+    "deploy": "echo \"\" > out/.nojekyll && echo \"joeyzhou.com\" > out/CNAME && node scripts/deploy.mjs",
     "postdeploy": "echo \"Deployment completed! Assets deployed from the same build as npm start\"",
     "postinstall": "rm -rf public/phonon && mkdir -p public/phonon && cp node_modules/phonon-webgpu/dist/phonon.js public/phonon/ && cp -r node_modules/phonon-webgpu/dist/cpu public/phonon/",
     "new-post": "node scripts/new-post.mjs"
@@ -23,10 +23,5 @@
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0"
   },
-  "license": "ISC",
-  "devDependencies": {
-    "gh-pages": "^6.3.0",
-    "gray-matter": "^4.0.3",
-    "inquirer": "^16.0.0"
-  }
+  "license": "ISC"
 }

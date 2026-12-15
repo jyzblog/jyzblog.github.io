@@ -1,46 +1,106 @@
-import inquirer from "inquirer";
-import fs from "fs";
-import path from "path";
-import { EOL } from "os";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { EOL } from "node:os";
+
+const rl = createInterface({
+  input: process.stdin,
+  output: process.stdout,
+});
+
+// Buffer incoming lines with a persistent listener instead of relying on
+// question()'s one-shot listener: a piped stdin can deliver several lines in
+// one chunk, and lines emitted before the next question subscribes would
+// otherwise be lost.
+const pending = [];
+let wake = null;
+rl.on("line", (line) => {
+  if (wake) {
+    const resolve = wake;
+    wake = null;
+    resolve(line);
+  } else {
+    pending.push(line);
+  }
+});
+
+function nextLine() {
+  if (pending.length > 0) {
+    return Promise.resolve(pending.shift());
+  }
+  return new Promise((resolve) => {
+    wake = resolve;
+  });
+}
+
+// Ask a question until the answer passes validation, re-asking with the
+// message the validator returns (mirrors the validate option of the
+// inquirer prompts this script used to use).
+async function ask(message, validate) {
+  for (;;) {
+    process.stdout.write(`${message} `);
+    const value = await nextLine();
+    const result = validate(value);
+    if (result === true) {
+      return value;
+    }
+    console.log(result);
+  }
+}
+
+// Open the user's editor on a temp file and return its contents once the
+// editor closes, re-opening on invalid content (mirrors inquirer's editor
+// prompt with waitUserInput).
+async function askEditor(message, validate) {
+  const editor = process.env.VISUAL || process.env.EDITOR || "vim";
+  for (;;) {
+    console.log(message);
+    const file = path.join(
+      tmpdir(),
+      `post-content-${process.pid}-${Date.now()}.md`,
+    );
+    writeFileSync(file, "");
+    await new Promise((resolve) => {
+      const child = spawn(editor, [file], { stdio: "inherit" });
+      child.on("error", resolve);
+      child.on("close", resolve);
+    });
+    const text = readFileSync(file, "utf8");
+    rmSync(file);
+    const result = validate(text);
+    if (result === true) {
+      return text;
+    }
+    console.log(result);
+  }
+}
 
 async function createPost() {
-  const answers = await inquirer.prompt([
-    {
-      type: "input",
-      name: "bookTitle",
-      message: "Enter the book title:",
-      validate: function (value) {
-        if (value.length) {
-          return true;
-        }
-        return "Please enter the note title.";
-      },
+  const bookTitle = await ask("Enter the book title:", function (value) {
+    if (value.length) {
+      return true;
+    }
+    return "Please enter the note title.";
+  });
+
+  const author = await ask("Enter the author:", function (value) {
+    if (value.length) {
+      return true;
+    }
+    return "Please enter the author";
+  });
+
+  const content = await askEditor(
+    "Enter the content of the post (opens in your default editor):",
+    function (text) {
+      if (text.split(EOL).length < 2) {
+        return "Must be at least 2 lines.";
+      }
+      return true;
     },
-    {
-      type: "input",
-      name: "author",
-      message: "Enter the author:",
-      validate: function (value) {
-        if (value.length) {
-          return true;
-        }
-        return "Please enter the author";
-      },
-    },
-    {
-      type: "editor",
-      name: "content",
-      message: "Enter the content of the post (opens in your default editor):",
-      waitUserInput: true,
-      default: "",
-      validate: function (text) {
-        if (text.split(EOL).length < 2) {
-          return "Must be at least 2 lines.";
-        }
-        return true;
-      },
-    },
-  ]);
+  );
 
   const today = new Date();
   const year = today.getFullYear();
@@ -50,15 +110,15 @@ async function createPost() {
   const filename = `${date}.md`;
   const filepath = path.join("blog", "posts", filename);
 
-  if (fs.existsSync(filepath)) {
+  if (existsSync(filepath)) {
     console.error(
-      `Error: A post with the filename ${filename} already exists.`
+      `Error: A post with the filename ${filename} already exists.`,
     );
     return;
   }
 
-  const postTitle = `Notes - ${answers.bookTitle}`;
-  const description = `Excerpts from "${answers.bookTitle}" by ${answers.author}`;
+  const postTitle = `Notes - ${bookTitle}`;
+  const description = `Excerpts from "${bookTitle}" by ${author}`;
 
   const frontmatter = `---
 title: ${postTitle}
@@ -68,11 +128,17 @@ labels: ["book"]
 ---
 `;
 
-  const content = frontmatter + answers.content;
+  const postContent = frontmatter + content;
 
-  fs.writeFileSync(filepath, content);
+  writeFileSync(filepath, postContent);
 
   console.log(`Successfully created post at ${filepath}`);
 }
 
-createPost();
+createPost().then(
+  () => rl.close(),
+  (err) => {
+    rl.close();
+    throw err;
+  },
+);
