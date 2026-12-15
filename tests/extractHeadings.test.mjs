@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { extractHeadings } from '../lib/markdownToHtml.js';
+
+test('extracts headings with level, text and id', () => {
+  const result = extractHeadings('# Title\n\n## Chapter One\n\ntext');
+  assert.deepEqual(result, [
+    { level: 1, text: 'Title', id: 'title' },
+    { level: 2, text: 'Chapter One', id: 'chapter-one' },
+  ]);
+});
+
+test('ignores lines inside fenced code blocks', () => {
+  const md = [
+    '# Real heading',
+    '',
+    '```python',
+    '# not a heading',
+    '## also not',
+    '```',
+    '',
+    '~~~',
+    '### neither is this',
+    '~~~',
+    '',
+    '## Real second',
+  ].join('\n');
+  const result = extractHeadings(md);
+  assert.deepEqual(result.map((h) => h.text), ['Real heading', 'Real second']);
+});
+
+test('a hash without a space is not a heading', () => {
+  assert.deepEqual(extractHeadings('#hashtag\n#notheading'), []);
+});
+
+test('duplicate heading texts get unique ids', () => {
+  const result = extractHeadings('# Conclusion\n\n## Conclusion\n\n## Conclusion');
+  assert.deepEqual(
+    result.map((h) => h.id),
+    ['conclusion', 'conclusion-1', 'conclusion-2'],
+  );
+  assert.equal(new Set(result.map((h) => h.id)).size, 3);
+});
+
+test('non-ascii heading text keeps its id', () => {
+  const result = extractHeadings('## 价值投资');
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, '价值投资');
+});
+
+test('handles empty and null input', () => {
+  assert.deepEqual(extractHeadings(''), []);
+  assert.deepEqual(extractHeadings(undefined), []);
+  assert.deepEqual(extractHeadings(null), []);
+});
+
+test('trailing hashes in atx headings are stripped', () => {
+  const result = extractHeadings('## Closed ##');
+  assert.equal(result[0].text, 'Closed');
+  assert.equal(result[0].id, 'closed');
+});

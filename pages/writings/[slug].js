@@ -40,16 +40,6 @@ function Post({ content, headings, slug }) {
     return map;
   }, [content]);
 
-  const headingIdByText = useMemo(() => {
-    const map = new Map();
-    (headings || []).forEach((heading) => {
-      if (!map.has(heading.text)) {
-        map.set(heading.text, heading.id);
-      }
-    });
-    return map;
-  }, [headings]);
-
   const handleSpeakRequestHandled = useCallback(() => {
     setSpeakRequest(null);
   }, []);
@@ -73,19 +63,30 @@ function Post({ content, headings, slug }) {
   }, [slug, content]);
 
   useEffect(() => {
-    // Add IDs to headings that were not assigned via custom renderers
-    if (headings && headings.length > 0) {
-      headings.forEach((heading) => {
-        const allHeadings = document.querySelectorAll('h1, h2, h3, h4, h5, h6');
-        allHeadings.forEach((element) => {
-          const titleEl = element.querySelector(`.${styles.chapterTitleText}`);
-          const text = (titleEl?.textContent || element.textContent || '').trim();
-          if (text === heading.text && !element.id) {
-            element.id = heading.id;
-          }
-        });
-      });
-    }
+    if (!headings || headings.length === 0) return;
+
+    // Assign the unique ids computed by extractHeadings to the rendered
+    // headings, matching each heading occurrence to the next unassigned
+    // element with the same text (duplicate titles get "-1", "-2", ... ids).
+    const elements = Array.from(
+      document.querySelectorAll('h1, h2, h3, h4, h5, h6'),
+    );
+    const assigned = new WeakSet();
+    headings.forEach((heading) => {
+      const element = elements.find(
+        (el) =>
+          !assigned.has(el) &&
+          (
+            el.querySelector(`.${styles.chapterTitleText}`)?.textContent ||
+            el.textContent ||
+            ''
+          ).trim() === heading.text,
+      );
+      if (element) {
+        assigned.add(element);
+        element.id = heading.id;
+      }
+    });
   }, [headings]);
 
   const markdownComponents = useMemo(
@@ -93,10 +94,9 @@ function Post({ content, headings, slug }) {
       h1: ({ node: _node, children, ...props }) => {
         const text = childrenToText(children).trim();
         const chapterMarkdown = chapterMarkdownByTitle.get(text);
-        const id = headingIdByText.get(text);
 
         return (
-          <h1 id={id} className={styles.chapterHeading} {...props}>
+          <h1 className={styles.chapterHeading} {...props}>
             <span className={styles.chapterTitleText}>{children}</span>
             {chapterMarkdown ? (
               <ChapterSpeakButton
@@ -113,7 +113,6 @@ function Post({ content, headings, slug }) {
       activeChapterTitle,
       chapterMarkdownByTitle,
       handleChapterSpeak,
-      headingIdByText,
     ],
   );
 

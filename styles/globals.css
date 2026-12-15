@@ -8,9 +8,9 @@ body {
   }
 }
 
-body[data-theme="dark"] {
+[data-theme="dark"] {
   background: #181a1b !important;
 }
-body[data-theme="light"] {
+[data-theme="light"] {
   background: #f5f5dc !important;
 } 

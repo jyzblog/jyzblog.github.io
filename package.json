@@ -8,6 +8,7 @@
     "start": "npm run build && npx serve out",
     "serve": "npx serve out",
     "clean": "rm -rf out && rm -rf node_modules/.cache",
+    "test": "node --test",
     "verify-build": "echo \"Verifying build output...\" && echo \"\\nMain HTML files:\" && ls -la out/*.html 2>/dev/null && echo \"\\nStatic assets (total size):\" && du -sh out/_next/static/ && echo \"\\nStatic assets breakdown:\" && du -sh out/_next/static/* && echo \"\\nTotal static files:\" && find out/_next/static -type f | wc -l && echo \"\\nBuild verification complete - all assets present!\"",
     "predeploy": "npm run clean && npm run build && npm run verify-build",
     "deploy": "echo \"\" > out/.nojekyll && echo \"joeyzhou.com\" > out/CNAME && npx gh-pages -d out --dotfiles",
@@ -24,10 +25,8 @@
   },
   "license": "ISC",
   "devDependencies": {
-    "babel-plugin-transform-define": "^2.1.4",
     "gh-pages": "^6.3.0",
     "gray-matter": "^4.0.3",
-    "inquirer": "^14.2.2",
-    "rimraf": "^6.1.3"
+    "inquirer": "^14.2.2"
   }
 }

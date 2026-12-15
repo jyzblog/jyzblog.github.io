@@ -2,14 +2,6 @@
 const nextConfig = {
   output: 'export',
   turbopack: {},
-  webpack: (config) => {
-    config.module.rules.forEach(rule => {
-      if (rule.use && rule.use.loader === 'babel-loader') {
-        rule.use.options.cacheDirectory = false;
-      }
-    });
-    return config;
-  }
 }
 
 module.exports = nextConfig;

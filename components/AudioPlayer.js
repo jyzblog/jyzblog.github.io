@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import styles from '../styles/content.module.css';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -41,19 +47,36 @@ function usePcmPlayer() {
   }, []);
 
   const stopSources = useCallback(() => {
-    sourcesRef.current.forEach((src) => {
+    sourcesRef.current.forEach(({ source }) => {
       try {
-        src.stop();
+        source.stop();
       } catch {
         /* already stopped */
       }
       try {
-        src.disconnect();
+        source.disconnect();
       } catch {
         /* noop */
       }
     });
     sourcesRef.current = [];
+  }, []);
+
+  /**
+   * Create an AudioBuffer from the samples, schedule it, and track it so the
+   * buffer can be released once playback has passed its end.
+   */
+  const scheduleChunk = useCallback((ctx, samples, sampleRate, startAt) => {
+    const buffer = ctx.createBuffer(1, samples.length, sampleRate);
+    buffer.copyToChannel(samples, 0);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rateRef.current;
+    source.connect(ctx.destination);
+    source.start(startAt);
+    const endsAt = startAt + samples.length / sampleRate / rateRef.current;
+    sourcesRef.current.push({ source, endsAt });
+    return endsAt;
   }, []);
 
   const getBufferedDuration = useCallback(() => {
@@ -98,17 +121,7 @@ function usePcmPlayer() {
           continue;
         }
 
-        const buffer = ctx.createBuffer(1, slice.length, chunk.sampleRate);
-        buffer.copyToChannel(new Float32Array(slice), 0);
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.playbackRate.value = rateRef.current;
-        source.connect(ctx.destination);
-        source.start(startAt);
-        sourcesRef.current.push(source);
-
-        const duration = slice.length / chunk.sampleRate / rateRef.current;
-        startAt += duration;
+        startAt = scheduleChunk(ctx, slice, chunk.sampleRate, startAt);
         nextStartTimeRef.current = startAt;
         sampleOffset = chunkEnd;
       }
@@ -117,11 +130,25 @@ function usePcmPlayer() {
       startPlayheadRef.current = fromSample / sampleRateRef.current;
       playheadSampleRef.current = fromSample;
     },
-    [ensureCtx, stopSources],
+    [ensureCtx, stopSources, scheduleChunk],
   );
 
   const tick = useCallback(() => {
     if (!playingRef.current) return;
+    const ctx = ctxRef.current;
+    // Release finished sources (and with them their AudioBuffers) so memory
+    // does not grow for the whole session.
+    if (sourcesRef.current.length > 0 && ctx) {
+      sourcesRef.current = sourcesRef.current.filter(({ source, endsAt }) => {
+        if (endsAt > ctx.currentTime) return true;
+        try {
+          source.disconnect();
+        } catch {
+          /* already detached */
+        }
+        return false;
+      });
+    }
     const current = getCurrentTime();
     playheadSampleRef.current = Math.floor(current * sampleRateRef.current);
     notify();
@@ -190,24 +217,14 @@ function usePcmPlayer() {
         scheduleFrom(playheadSampleRef.current);
       } else if (playingRef.current) {
         const ctx = ensureCtx();
-        const buffer = ctx.createBuffer(1, samples.length, sampleRate);
-        buffer.copyToChannel(new Float32Array(samples), 0);
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.playbackRate.value = rateRef.current;
-        source.connect(ctx.destination);
-
         const now = ctx.currentTime;
-        const startAt = Math.max(nextStartTimeRef.current, now + 0.02);
-        source.start(startAt);
-        sourcesRef.current.push(source);
-        nextStartTimeRef.current =
-          startAt + samples.length / sampleRate / rateRef.current;
+        nextStartTimeRef.current = Math.max(nextStartTimeRef.current, now + 0.02);
+        scheduleChunk(ctx, samples, sampleRate, nextStartTimeRef.current);
       }
 
       notify();
     },
-    [ensureCtx, notify, scheduleFrom],
+    [ensureCtx, notify, scheduleFrom, scheduleChunk],
   );
 
   const reset = useCallback(() => {
@@ -237,20 +254,39 @@ function usePcmPlayer() {
     };
   }, [stopSources]);
 
-  return {
-    append,
-    unlock,
-    play,
-    pause,
-    seek,
-    setRate,
-    reset,
-    subscribe,
-    getCurrentTime,
-    getBufferedDuration,
-    isPlaying: () => playingRef.current,
-    getRate: () => rateRef.current,
-  };
+  const isPlaying = useCallback(() => playingRef.current, []);
+  const getRate = useCallback(() => rateRef.current, []);
+
+  return useMemo(
+    () => ({
+      append,
+      unlock,
+      play,
+      pause,
+      seek,
+      setRate,
+      reset,
+      subscribe,
+      getCurrentTime,
+      getBufferedDuration,
+      isPlaying,
+      getRate,
+    }),
+    [
+      append,
+      unlock,
+      play,
+      pause,
+      seek,
+      setRate,
+      reset,
+      subscribe,
+      getCurrentTime,
+      getBufferedDuration,
+      isPlaying,
+      getRate,
+    ],
+  );
 }
 
 export default function AudioPlayer({
@@ -270,18 +306,43 @@ export default function AudioPlayer({
   const [error, setError] = useState(null);
   const abortRef = useRef(null);
   const generatingRef = useRef(false);
+  const lastPublishedRef = useRef({
+    playing: false,
+    time: 0,
+    duration: 0,
+    rate: 1,
+  });
   const speakRequestHandledRef = useRef(onSpeakRequestHandled);
   const activeLabelChangeRef = useRef(onActiveLabelChange);
   speakRequestHandledRef.current = onSpeakRequestHandled;
   activeLabelChangeRef.current = onActiveLabelChange;
 
   useEffect(() => {
-    return player.subscribe(() => {
-      setPlaying(player.isPlaying());
-      setCurrentTime(player.getCurrentTime());
-      setDuration(player.getBufferedDuration());
-      setRateState(player.getRate());
-    });
+    const publish = () => {
+      // Quantize to the 0.1s step of the seek slider so React only re-renders
+      // when a displayed value actually changed (was: every animation frame).
+      const next = {
+        playing: player.isPlaying(),
+        time: Math.round(player.getCurrentTime() * 10) / 10,
+        duration: Math.round(player.getBufferedDuration() * 10) / 10,
+        rate: player.getRate(),
+      };
+      const prev = lastPublishedRef.current;
+      if (
+        prev.playing !== next.playing ||
+        prev.time !== next.time ||
+        prev.duration !== next.duration ||
+        prev.rate !== next.rate
+      ) {
+        lastPublishedRef.current = next;
+        setPlaying(next.playing);
+        setCurrentTime(next.time);
+        setDuration(next.duration);
+        setRateState(next.rate);
+      }
+    };
+    publish();
+    return player.subscribe(publish);
   }, [player]);
 
   useEffect(() => {
@@ -289,6 +350,12 @@ export default function AudioPlayer({
     abortRef.current = null;
     generatingRef.current = false;
     player.reset();
+    lastPublishedRef.current = {
+      playing: false,
+      time: 0,
+      duration: 0,
+      rate: rate,
+    };
     setStatus('idle');
     setStatusDetail('');
     setError(null);
