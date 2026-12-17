@@ -238,6 +238,27 @@
   }
 }
 
+.tableScroll {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 1.2em 0;
+}
+
+.tableScroll table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.82em;
+  line-height: 1.4;
+}
+
+.tableScroll th,
+.tableScroll td {
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  padding: 0.45em 0.6em;
+  vertical-align: top;
+  text-align: left;
+}
+
 .content {
   font-family: Georgia, "Times New Roman", Times, serif;
   line-height: 1.6;
@@ -252,6 +273,7 @@
   max-width: 700px;
   margin: 0 auto;
   flex: 1;
+  min-width: 0;
 }
 
 /* In-browser TTS player */

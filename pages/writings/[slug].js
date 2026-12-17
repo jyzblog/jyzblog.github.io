@@ -1,6 +1,7 @@
 import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import Nav from '../../components/nav';
 import TOC from '../../components/TOC';
 import ChapterSpeakButton from '../../components/ChapterSpeakButton';
@@ -91,6 +92,11 @@ function Post({ content, headings, slug }) {
 
   const markdownComponents = useMemo(
     () => ({
+      table: ({ node: _node, ...props }) => (
+        <div className={styles.tableScroll}>
+          <table {...props} />
+        </div>
+      ),
       h1: ({ node: _node, children, ...props }) => {
         const text = childrenToText(children).trim();
         const chapterMarkdown = chapterMarkdownByTitle.get(text);
@@ -129,7 +135,7 @@ function Post({ content, headings, slug }) {
             onSpeakRequestHandled={handleSpeakRequestHandled}
             onActiveLabelChange={handleActiveLabelChange}
           />
-          <ReactMarkdown components={markdownComponents}>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
             {content}
           </ReactMarkdown>
         </article>
