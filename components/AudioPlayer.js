@@ -218,8 +218,10 @@ function usePcmPlayer() {
       } else if (playingRef.current) {
         const ctx = ensureCtx();
         const now = ctx.currentTime;
-        nextStartTimeRef.current = Math.max(nextStartTimeRef.current, now + 0.02);
-        scheduleChunk(ctx, samples, sampleRate, nextStartTimeRef.current);
+        const startAt = Math.max(nextStartTimeRef.current, now + 0.02);
+        // Advance the schedule cursor to the end of this chunk so consecutive
+        // chunks are queued back-to-back and never overlap.
+        nextStartTimeRef.current = scheduleChunk(ctx, samples, sampleRate, startAt);
       }
 
       notify();
