@@ -59,3 +59,16 @@ test('trailing hashes in atx headings are stripped', () => {
   assert.equal(result[0].text, 'Closed');
   assert.equal(result[0].id, 'closed');
 });
+
+test('escaped list markers match the rendered heading', () => {
+  const result = extractHeadings('### 1\\. Lean Like a Leader');
+  assert.equal(result[0].text, '1. Lean Like a Leader');
+  assert.equal(result[0].id, '1-lean-like-a-leader');
+});
+
+test('heading emphasis and entities are plain text', () => {
+  const bold = extractHeadings('### **Studio Environment & Personal Space**');
+  assert.equal(bold[0].text, 'Studio Environment & Personal Space');
+  const entity = extractHeadings('### 2\\. Self-Comfort (Self-Soothing &amp; Preening)');
+  assert.equal(entity[0].text, '2. Self-Comfort (Self-Soothing & Preening)');
+});

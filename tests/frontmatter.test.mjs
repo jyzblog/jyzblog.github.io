@@ -47,7 +47,7 @@ test('golden master: getAllPosts returns the same posts (date formatted as local
     // Verify all fields except date (which is formatted differently)
     for (const field of FIELDS) {
       if (field === 'date' || field === 'slug') continue;
-      assert.equal(post[field], goldenPost[field], `field "${field}" mismatch for ${slug}`);
+      assert.deepEqual(post[field], goldenPost[field], `field "${field}" mismatch for ${slug}`);
     }
     
     // Verify slug is present
