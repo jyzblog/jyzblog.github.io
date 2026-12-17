@@ -15,6 +15,16 @@ test('getPostBySlug strips the .md suffix from the slug argument', () => {
   assert.equal(post.slug, '2024-09-19');
 });
 
+test('getPostBySlug returns the post body on every read', () => {
+  // pages/writings/[slug].js parses each file while listing paths, then again
+  // for the body. A second read must still be the body.
+  getAllPosts(['slug']);
+  const first = getPostBySlug('2026-02-04', ['content']);
+  const second = getPostBySlug('2026-02-04', ['content']);
+  assert.equal(first.content.startsWith('---'), false);
+  assert.equal(second.content, first.content);
+});
+
 test('getAllPosts returns posts sorted by date descending', () => {
   const posts = getAllPosts(['title', 'date', 'slug']);
   assert.ok(posts.length > 0, 'expected at least one post');

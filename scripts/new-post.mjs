@@ -1,9 +1,8 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
-import { tmpdir } from "node:os";
+import { EOL, tmpdir } from "node:os";
 import path from "node:path";
-import { EOL } from "node:os";
 
 const rl = createInterface({
   input: process.stdin,
@@ -54,7 +53,10 @@ async function ask(message, validate) {
 // editor closes, re-opening on invalid content (mirrors inquirer's editor
 // prompt with waitUserInput).
 async function askEditor(message, validate) {
-  const editor = process.env.VISUAL || process.env.EDITOR || "vim";
+  // ponytail: whitespace split. Quoted paths in EDITOR need a real parser.
+  const [cmd, ...editorArgs] = (process.env.VISUAL || process.env.EDITOR || "vim")
+    .trim()
+    .split(/\s+/);
   for (;;) {
     console.log(message);
     const file = path.join(
@@ -62,18 +64,21 @@ async function askEditor(message, validate) {
       `post-content-${process.pid}-${Date.now()}.md`,
     );
     writeFileSync(file, "");
-    await new Promise((resolve) => {
-      const child = spawn(editor, [file], { stdio: "inherit" });
-      child.on("error", resolve);
-      child.on("close", resolve);
-    });
-    const text = readFileSync(file, "utf8");
-    rmSync(file);
-    const result = validate(text);
-    if (result === true) {
-      return text;
+    try {
+      await new Promise((resolve, reject) => {
+        const child = spawn(cmd, [...editorArgs, file], { stdio: "inherit" });
+        child.on("error", reject);
+        child.on("close", resolve);
+      });
+      const text = readFileSync(file, "utf8");
+      const result = validate(text);
+      if (result === true) {
+        return text;
+      }
+      console.log(result);
+    } finally {
+      rmSync(file, { force: true });
     }
-    console.log(result);
   }
 }
 
