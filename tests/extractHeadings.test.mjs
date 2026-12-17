@@ -1,6 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import ReactMarkdown from 'react-markdown';
 import { extractHeadings } from '../lib/markdownToHtml.js';
+import { remarkPlugins } from '../lib/markdownRender.js';
+
+function renderedHeadingText(md) {
+  const html = renderToStaticMarkup(
+    createElement(ReactMarkdown, { remarkPlugins }, md),
+  );
+  return html
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .trim();
+}
 
 test('extracts headings with level, text and id', () => {
   const result = extractHeadings('# Title\n\n## Chapter One\n\ntext');
@@ -61,14 +77,21 @@ test('trailing hashes in atx headings are stripped', () => {
 });
 
 test('escaped list markers match the rendered heading', () => {
-  const result = extractHeadings('### 1\\. Lean Like a Leader');
+  const md = '### 1\\. Lean Like a Leader';
+  const result = extractHeadings(md);
   assert.equal(result[0].text, '1. Lean Like a Leader');
   assert.equal(result[0].id, '1-lean-like-a-leader');
+  assert.equal(renderedHeadingText(md), result[0].text);
 });
 
 test('heading emphasis and entities are plain text', () => {
-  const bold = extractHeadings('### **Studio Environment & Personal Space**');
-  assert.equal(bold[0].text, 'Studio Environment & Personal Space');
-  const entity = extractHeadings('### 2\\. Self-Comfort (Self-Soothing &amp; Preening)');
-  assert.equal(entity[0].text, '2. Self-Comfort (Self-Soothing & Preening)');
+  const bold = '### **Studio Environment & Personal Space**';
+  const entity = '### 2\\. Self-Comfort (Self-Soothing &amp; Preening)';
+  assert.equal(extractHeadings(bold)[0].text, 'Studio Environment & Personal Space');
+  assert.equal(renderedHeadingText(bold), extractHeadings(bold)[0].text);
+  assert.equal(
+    extractHeadings(entity)[0].text,
+    '2. Self-Comfort (Self-Soothing & Preening)',
+  );
+  assert.equal(renderedHeadingText(entity), extractHeadings(entity)[0].text);
 });

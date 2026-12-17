@@ -1,13 +1,13 @@
 import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import Nav from '../../components/nav';
 import TOC from '../../components/TOC';
 import ChapterSpeakButton from '../../components/ChapterSpeakButton';
 import styles from '../../styles/content.module.css';
 import { getPostBySlug, getAllPosts } from '../../lib/api';
 import { extractHeadings } from '../../lib/markdownToHtml';
+import { remarkPlugins } from '../../lib/markdownRender';
 import { splitMarkdownByH1 } from '../../lib/markdownToSpeech';
 
 const AudioPlayer = dynamic(() => import('../../components/AudioPlayer'), {
@@ -135,7 +135,7 @@ function Post({ content, headings, slug }) {
             onSpeakRequestHandled={handleSpeakRequestHandled}
             onActiveLabelChange={handleActiveLabelChange}
           />
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+          <ReactMarkdown remarkPlugins={remarkPlugins} components={markdownComponents}>
             {content}
           </ReactMarkdown>
         </article>

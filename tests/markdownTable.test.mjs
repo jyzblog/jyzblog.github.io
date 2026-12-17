@@ -1,9 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { remarkPlugins } from '../lib/markdownRender.js';
+
+test('the post page renders markdown with the shared plugins', () => {
+  const src = readFileSync(new URL('../pages/writings/[slug].js', import.meta.url), 'utf8');
+  assert.match(src, /remarkPlugins=\{remarkPlugins\}/);
+});
 
 test('pipe tables render as html tables', () => {
   const md = [
@@ -12,7 +18,7 @@ test('pipe tables render as html tables', () => {
     '| **High Warmth / Low Competence** | Warm |',
   ].join('\n');
   const html = renderToStaticMarkup(
-    createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, md),
+    createElement(ReactMarkdown, { remarkPlugins }, md),
   );
   assert.match(html, /<table>/);
   assert.match(html, /<th>Quadrant<\/th>/);
